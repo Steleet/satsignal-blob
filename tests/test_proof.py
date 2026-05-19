@@ -22,13 +22,24 @@ def test_proof_record_shape_v1():
     assert rec["schema"] == SCHEMA
     # The v1 wire contract: lock the key set so a silent shape change
     # surfaces in CI rather than as a broken downstream consumer.
-    expected_keys = {
+    # Additive folder/proof vocab migration ADDS proof_id/proof_url/
+    # folder_slug ALONGSIDE the frozen legacy keys (superset — every
+    # v1 consumer's keys are still present), so the lock is the
+    # legacy v1 set PLUS the new aliases.
+    legacy_v1_keys = {
         "schema", "source_uri", "file", "size", "sha256",
         "bundle_id", "txid", "receipt_url", "bundle_url",
         "matter_slug", "anchored_at_utc",
         "duplicate", "dry_run", "sidecar_mbnt", "verifier_url",
     }
-    assert set(rec.keys()) == expected_keys
+    new_alias_keys = {"proof_id", "proof_url", "folder_slug"}
+    assert set(rec.keys()) == legacy_v1_keys | new_alias_keys
+    # Legacy v1 keys all still present (zero-break superset).
+    assert legacy_v1_keys.issubset(set(rec.keys()))
+    # New aliases mirror their legacy counterparts 1:1.
+    assert rec["proof_id"] == rec["bundle_id"]
+    assert rec["proof_url"] == rec["receipt_url"]
+    assert rec["folder_slug"] == rec["matter_slug"]
     assert rec["sha256"] == "ab" * 32
     assert rec["sidecar_mbnt"] == "contract.pdf.mbnt"
 

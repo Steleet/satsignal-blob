@@ -28,6 +28,19 @@ your bucket — Satsignal only sees the sha256.
 
 ## CLI quickstart
 
+> **Vocabulary:** `folder` is the preferred public name; `matter` is a
+> frozen legacy alias and keeps working forever. The CLI accepts
+> `--folder` alongside `--matter`; the library accepts `folder_slug=`
+> alongside `matter_slug=`. **Either** `--folder` **or** `--matter` is
+> required (legacy invocations that pass `--matter` are unaffected). If
+> both are set to *different* values the command fails loudly; equal or
+> single is fine. The `.proof.json` sidecar now carries both
+> `folder_slug` and `matter_slug` (and `proof_id`/`bundle_id`,
+> `proof_url`/`receipt_url`). The HTTP request to the Satsignal API
+> still sends the frozen `matter_slug` key, so older / self-hosted
+> servers keep working unchanged. (Examples below still use the legacy
+> spelling — both work.)
+
 ```bash
 export SATSIGNAL_API_KEY=sk_...
 

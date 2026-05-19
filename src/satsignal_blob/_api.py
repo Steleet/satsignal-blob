@@ -23,6 +23,35 @@ DEFAULT_API_BASE = "https://app.satsignal.cloud"
 MAX_LABEL_LEN = 256
 
 
+def resolve_folder_alias(
+    folder: Optional[str],
+    matter: Optional[str],
+    *,
+    source: str = "folder/matter",
+) -> Optional[str]:
+    """Reconcile the new public ``folder`` surface with the frozen
+    legacy ``matter`` surface (matches the Satsignal server rule).
+
+    * neither set      -> ``None``
+    * only one set     -> use it
+    * both set, equal  -> accept
+    * both set, differ -> raise ``ValueError`` loudly; never silent-pick
+
+    Precedence when equal / single: the new ``folder`` value is
+    preferred, ``matter`` is the fallback. Empty / ``None`` count as
+    "not set" so ``--folder ""`` cannot mask a real ``--matter``.
+    """
+    f = folder if folder else None
+    m = matter if matter else None
+    if f is not None and m is not None and f != m:
+        raise ValueError(
+            f"folder and matter are aliases and must not be set to "
+            f"different values; use folder ({source}: "
+            f"folder={f!r}, matter={m!r})"
+        )
+    return f if f is not None else m
+
+
 class APIError(RuntimeError):
     """Non-2xx response from /api/v1/anchors."""
 
@@ -46,6 +75,21 @@ class AnchorResult:
     duplicate: bool
     session_id: Optional[str] = None
     raw: dict = field(default_factory=dict)
+
+    # New public aliases mirror the legacy fields 1:1 so existing code
+    # reading ``.matter_slug`` / ``.receipt_url`` / ``.bundle_id`` keeps
+    # working byte-identically; new code may prefer the new names.
+    @property
+    def folder_slug(self) -> str:
+        return self.matter_slug
+
+    @property
+    def proof_url(self) -> str:
+        return self.receipt_url
+
+    @property
+    def proof_id(self) -> str:
+        return self.bundle_id
 
 
 TransportFn = Callable[[str, str, dict, bytes, float], "tuple[int, bytes]"]
@@ -114,7 +158,8 @@ class SatsignalApi:
     def anchor_standard(
         self,
         *,
-        matter_slug: str,
+        matter_slug: Optional[str] = None,
+        folder_slug: Optional[str] = None,
         sha256_hex: str,
         file_size: Optional[int] = None,
         label: Optional[str] = None,
@@ -122,8 +167,19 @@ class SatsignalApi:
         session_id: Optional[str] = None,
         force_new: bool = False,
     ) -> AnchorResult:
+        # ``folder_slug`` is the new public kwarg, ``matter_slug`` the
+        # frozen legacy one. Existing callers passing only
+        # ``matter_slug=`` are unaffected. Conflict -> raise loudly.
+        slug = resolve_folder_alias(
+            folder_slug, matter_slug,
+            source="anchor_standard folder_slug/matter_slug",
+        )
+        # WIRE-TOKEN POLICY: the request body MUST still send the frozen
+        # legacy key ``matter_slug`` so every Satsignal server (incl.
+        # older / self-hosted) keeps accepting it. The new surface is
+        # folded into ``matter_slug`` here, before the network call.
         body: dict[str, Any] = {
-            "matter_slug": matter_slug,
+            "matter_slug": slug,
             "sha256_hex": sha256_hex.lower().strip(),
         }
         if file_size is not None:
@@ -157,12 +213,18 @@ class SatsignalApi:
         except (ValueError, UnicodeDecodeError) as e:
             raise APIError(status, "bad_response",
                            f"non-JSON 2xx body: {e}")
+        # READING responses: prefer the new key if the server emits it,
+        # else fall back to the legacy key (servers today send legacy).
         return AnchorResult(
-            bundle_id=str(data.get("bundle_id") or ""),
+            bundle_id=str(data.get("proof_id") or data.get("bundle_id") or ""),
             txid=data.get("txid"),
             mode=str(data.get("mode") or "standard"),
-            matter_slug=str(data.get("matter_slug") or matter_slug),
-            receipt_url=str(data.get("receipt_url") or ""),
+            matter_slug=str(
+                data.get("folder_slug") or data.get("matter_slug") or slug
+            ),
+            receipt_url=str(
+                data.get("proof_url") or data.get("receipt_url") or ""
+            ),
             bundle_url=data.get("bundle_url"),
             duplicate=bool(data.get("duplicate", False)),
             session_id=data.get("session_id") or session_id,
