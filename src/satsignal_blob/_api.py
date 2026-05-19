@@ -147,7 +147,7 @@ class SatsignalApi:
         api_key: str,
         timeout: float = 30.0,
         transport: Optional[TransportFn] = None,
-        user_agent: str = "satsignal-blob/0.1.0",
+        user_agent: str = "satsignal-blob/0.2.0",
     ):
         self.api_base = api_base.rstrip("/")
         self.api_key = api_key
