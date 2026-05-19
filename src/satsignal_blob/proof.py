@@ -3,7 +3,10 @@
 The .proof.json is a human-readable summary that lives next to the
 original object + its .mbnt sibling. Schema is locked at
 ``satsignal-blob-proof-v1``; the golden-shape test pins it so a
-change forces a major bump.
+change surfaces in CI. Adding new keys *alongside* the v1 set is a
+backward-compatible superset (every v1 consumer's keys are still
+present); only removing/renaming a v1 key is a breaking change that
+would force a major bump and a schema-string change.
 
 The full evidence bundle lives in the sibling ``.mbnt`` — verifiable
 offline against any BSV explorer. proof.json is the "what was this?"
@@ -39,6 +42,13 @@ def build_proof_record(
     """Return the dict that becomes ``<object>.proof.json``."""
     if anchored_at_utc is None:
         anchored_at_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    # Additive, zero-break: every legacy key is kept byte-identical;
+    # the new public aliases (`folder_slug`, `proof_id`, `proof_url`)
+    # are ADDED alongside. This is a local on-disk artifact (not a wire
+    # call), so per coordinator WIRE-TOKEN-POLICY exception the new
+    # names go straight into the sidecar next to the legacy ones. Old
+    # consumers that read `matter_slug`/`bundle_id`/`receipt_url` keep
+    # working unchanged; new consumers may prefer the new names.
     record = {
         "schema": SCHEMA,
         "source_uri": object_uri,
@@ -46,10 +56,13 @@ def build_proof_record(
         "size": int(file_size),
         "sha256": sha256_hex.lower(),
         "bundle_id": bundle_id,
+        "proof_id": bundle_id,
         "txid": txid,
         "receipt_url": receipt_url,
+        "proof_url": receipt_url,
         "bundle_url": bundle_url,
         "matter_slug": matter_slug,
+        "folder_slug": matter_slug,
         "anchored_at_utc": anchored_at_utc,
         "duplicate": bool(duplicate),
         "dry_run": bool(dry_run),

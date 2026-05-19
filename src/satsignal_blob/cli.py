@@ -3,9 +3,12 @@
 ::
 
     satsignal-blob anchor s3://bucket/prefix/ \\
-        --matter blob-anchors \\
+        --folder blob-anchors \\
         --include '*.pdf' \\
         --max-files 50
+
+(``--matter`` is the frozen legacy alias of ``--folder`` and keeps
+working forever; either one is required.)
 
 The API key is read from ``--api-key``, env ``SATSIGNAL_API_KEY``, or
 stdin. Per-object status streams to stdout (one line per object); a
@@ -23,7 +26,7 @@ import sys
 from typing import List, Optional
 
 from . import __version__
-from ._api import DEFAULT_API_BASE
+from ._api import DEFAULT_API_BASE, resolve_folder_alias
 from .anchor import BlobAnchorOutcome, anchor_prefix
 
 
@@ -55,14 +58,19 @@ def _read_api_key(arg: Optional[str], *, dry_run: bool = False) -> str:
 
 def _format_outcome(o: BlobAnchorOutcome, *, as_json: bool) -> str:
     if as_json:
+        # Legacy keys kept byte-identical; new aliases ADDED alongside
+        # (never replacing) so existing line-parsers don't break and
+        # new parsers can prefer the new names.
         payload = {
             "status": o.status,
             "object": o.object_uri,
             "sha256": o.sha256_hex,
             "size": o.size,
             "bundle_id": o.bundle_id,
+            "proof_id": o.bundle_id,
             "txid": o.txid,
             "receipt_url": o.receipt_url,
+            "proof_url": o.receipt_url,
             "error": o.error,
         }
         return json.dumps(payload, separators=(",", ":"))
@@ -88,6 +96,23 @@ def _format_outcome(o: BlobAnchorOutcome, *, as_json: bool) -> str:
 
 
 def _cmd_anchor(args: argparse.Namespace) -> int:
+    # Either --folder or --matter must be given (legacy callers always
+    # passed --matter, so they keep working). Both-different -> fail
+    # loudly per the conflict rule.
+    try:
+        slug = resolve_folder_alias(
+            args.folder, args.matter, source="--folder/--matter")
+    except ValueError as e:
+        print(f"satsignal-blob: {e}", file=sys.stderr)
+        return 2
+    if not slug:
+        print(
+            "satsignal-blob: a folder is required. "
+            "Pass --folder <slug> (or the legacy --matter <slug>).",
+            file=sys.stderr,
+        )
+        return 2
+
     api_key = _read_api_key(args.api_key, dry_run=args.dry_run)
     counts = {"anchored": 0, "duplicate": 0,
               "skipped_existing": 0, "skipped_sidecar": 0,
@@ -99,7 +124,7 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
     for outcome in anchor_prefix(
         args.uri,
         api_key=api_key,
-        matter_slug=args.matter,
+        folder_slug=slug,
         api_base=args.api_base,
         include=include,
         exclude=exclude,
@@ -145,9 +170,18 @@ def build_parser() -> argparse.ArgumentParser:
              "or a local path. Trailing slash means 'walk the prefix'; "
              "no slash means 'single object'.",
     )
-    pa.add_argument("--matter", required=True,
-                    help="Satsignal matter slug. Created via "
-                         "POST /api/v1/matters first if it doesn't exist.")
+    # `--folder` is the new preferred name; `--matter` is the frozen
+    # legacy alias. Neither is `required=` individually — the run is
+    # valid if EITHER is given (enforced in _cmd_anchor). No
+    # previously-working invocation (which always passed `--matter`)
+    # breaks: that path still satisfies the either-of requirement.
+    pa.add_argument("--folder", default=None,
+                    help="Satsignal folder slug (preferred). Created via "
+                         "POST /api/v1/matters first if it doesn't exist. "
+                         "Either --folder or --matter is required.")
+    pa.add_argument("--matter", default=None,
+                    help="legacy alias for --folder (still supported). "
+                         "Either --folder or --matter is required.")
     pa.add_argument("--api-key", default=None,
                     help="Satsignal API key (or set SATSIGNAL_API_KEY).")
     pa.add_argument("--api-base", default=DEFAULT_API_BASE,

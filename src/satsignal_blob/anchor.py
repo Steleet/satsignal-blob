@@ -32,6 +32,7 @@ from ._api import (
     DEFAULT_API_BASE,
     SatsignalApi,
     call_with_retry,
+    resolve_folder_alias,
 )
 from .hashing import hash_object
 from .proof import build_proof_record, serialize_proof
@@ -112,7 +113,8 @@ def anchor_object(
     object_uri: str,
     *,
     api_key: str,
-    matter_slug: str,
+    matter_slug: Optional[str] = None,
+    folder_slug: Optional[str] = None,
     api_base: str = DEFAULT_API_BASE,
     label: Optional[str] = None,
     force: bool = False,
@@ -135,6 +137,13 @@ def anchor_object(
     ``anchored``-status outcome with ``bundle_id=None`` so callers
     can preview what would be anchored.
     """
+    # New ``folder_slug`` preferred, legacy ``matter_slug`` still works;
+    # conflict (both set, different) raises ValueError loudly.
+    slug = resolve_folder_alias(
+        folder_slug, matter_slug,
+        source="anchor_object folder_slug/matter_slug",
+    )
+
     if fs is None or path is None:
         fs, path = _fs_for(object_uri, storage_options)
 
@@ -175,7 +184,7 @@ def anchor_object(
     try:
         result: AnchorResult = call_with_retry(
             lambda: client.anchor_standard(
-                matter_slug=matter_slug,
+                matter_slug=slug,
                 sha256_hex=sha256_hex,
                 file_size=size,
                 label=label,
@@ -270,7 +279,8 @@ def anchor_prefix(
     prefix_uri: str,
     *,
     api_key: str,
-    matter_slug: str,
+    matter_slug: Optional[str] = None,
+    folder_slug: Optional[str] = None,
     api_base: str = DEFAULT_API_BASE,
     include: Optional[List[str]] = None,
     exclude: Optional[List[str]] = None,
@@ -292,6 +302,12 @@ def anchor_prefix(
     ``max_files`` (cap on anchored attempts — sidecar-skipped paths
     do NOT count against the cap).
     """
+    # Resolve the folder/matter alias once for the whole walk so a
+    # conflict fails before we touch the filesystem or network.
+    slug = resolve_folder_alias(
+        folder_slug, matter_slug,
+        source="anchor_prefix folder_slug/matter_slug",
+    )
     fs, root_path = _fs_for(prefix_uri, storage_options)
     paths = _walk_prefix(fs, root_path, recursive=recursive)
     client = api or SatsignalApi(api_base=api_base, api_key=api_key)
@@ -318,7 +334,7 @@ def anchor_prefix(
         yield anchor_object(
             _uri_join(prefix_uri, path),
             api_key=api_key,
-            matter_slug=matter_slug,
+            matter_slug=slug,
             api_base=api_base,
             label=label,
             force=force,
