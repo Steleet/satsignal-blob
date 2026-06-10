@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+### Canonical wire vocabulary (0046)
+
+- The `POST /api/v1/anchors` request body now sends the canonical
+  `folder_slug` key instead of the legacy `matter_slug` (this was the
+  last Satsignal tool still speaking legacy on the wire). No call-site
+  changes needed: `matter_slug=` / `--matter` keep working and fold
+  into the canonical key before the network call; responses are read
+  canonical-first with legacy fallback, and `.proof.json` sidecars
+  still carry both key sets.
+- Self-hosted servers must accept `folder_slug` (any 2026-06+ build;
+  app.satsignal.cloud has accepted both since the alias shim shipped).
+- Docs/examples now teach the canonical spelling; the Lambda example
+  reads `SATSIGNAL_FOLDER_SLUG` (legacy `SATSIGNAL_MATTER_SLUG` still
+  honored as a fallback).
+
 ## 0.2.0
 
 Two changes ship together in this release; both are backward-compatible.

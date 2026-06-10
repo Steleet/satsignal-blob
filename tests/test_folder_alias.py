@@ -6,7 +6,9 @@ Per coordinator policy:
   * `--matter` is no longer hard-required: EITHER `--folder` OR
     `--matter` satisfies it (fail only if NEITHER)
   * conflict rule: both supplied, different non-empty -> fail loudly
-  * WIRE-TOKEN POLICY: the HTTP body still sends `matter_slug`
+  * WIRE-TOKEN POLICY (0046): the HTTP body sends canonical
+    `folder_slug` ONLY — `matter_slug` never goes on the wire (the
+    legacy kwarg folds into the canonical key before the call)
   * proof.json ADDS folder_slug/proof_id/proof_url alongside legacy
   * CLI JSON output ADDS new keys alongside legacy
 No on-chain / live calls (transport mocked).
@@ -68,14 +70,15 @@ def test_anchor_standard_legacy_kwarg_wire_body():
     )
     res = api.anchor_standard(matter_slug="legacy", sha256_hex="a" * 64)
     body = cap[0]["body"]
-    # WIRE: frozen legacy key only; no folder_slug on the wire.
-    assert body["matter_slug"] == "legacy"
-    assert "folder_slug" not in body
+    # WIRE (0046): canonical key only; the legacy kwarg folds into it
+    # before the network call — matter_slug never goes on the wire.
+    assert body["folder_slug"] == "legacy"
+    assert "matter_slug" not in body
     assert res.matter_slug == "test-matter"
     assert res.folder_slug == res.matter_slug  # read alias
 
 
-def test_anchor_standard_new_kwarg_folds_into_matter_slug():
+def test_anchor_standard_new_kwarg_sends_canonical():
     cap: list = []
     api = SatsignalApi(
         api_base="https://app.satsignal.cloud", api_key="sk",
@@ -83,8 +86,8 @@ def test_anchor_standard_new_kwarg_folds_into_matter_slug():
     )
     api.anchor_standard(folder_slug="newf", sha256_hex="a" * 64)
     body = cap[0]["body"]
-    assert body["matter_slug"] == "newf"
-    assert "folder_slug" not in body
+    assert body["folder_slug"] == "newf"
+    assert "matter_slug" not in body
 
 
 def test_anchor_standard_conflict_raises():
@@ -126,9 +129,9 @@ def test_anchor_object_legacy_matter_slug_unchanged(memfs):
                         matter_slug="legacy-m", api=api,
                         fs=memfs, path="/b/c.pdf")
     assert out.status == "anchored"
-    # wire still legacy
-    assert cap[0]["body"]["matter_slug"] == "legacy-m"
-    assert "folder_slug" not in cap[0]["body"]
+    # legacy kwarg accepted, canonical key on the wire
+    assert cap[0]["body"]["folder_slug"] == "legacy-m"
+    assert "matter_slug" not in cap[0]["body"]
     # proof.json carries BOTH keys
     proof = json.loads(memfs.cat("/b/c.pdf.proof.json"))
     assert proof["matter_slug"] == proof["folder_slug"]
@@ -147,7 +150,7 @@ def test_anchor_object_new_folder_slug(memfs):
                         folder_slug="newf", api=api,
                         fs=memfs, path="/b/c.pdf")
     assert out.status == "anchored"
-    assert cap[0]["body"]["matter_slug"] == "newf"
+    assert cap[0]["body"]["folder_slug"] == "newf"
 
 
 def test_anchor_object_conflict_fails_before_network(memfs):
@@ -275,8 +278,8 @@ def test_cli_json_has_both_key_sets(monkeypatch, capsys):
     assert "bundle_id" in line and "proof_id" in line
     assert "receipt_url" in line and "proof_url" in line
     assert line["bundle_id"] == line["proof_id"]
-    # wire still sends frozen matter_slug
-    assert cap[0]["body"]["matter_slug"] == "f"
-    assert "folder_slug" not in cap[0]["body"]
+    # wire sends canonical folder_slug only (0046)
+    assert cap[0]["body"]["folder_slug"] == "f"
+    assert "matter_slug" not in cap[0]["body"]
     fs.store.clear()
     fs.pseudo_dirs.clear()

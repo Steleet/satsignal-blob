@@ -147,7 +147,7 @@ class SatsignalApi:
         api_key: str,
         timeout: float = 30.0,
         transport: Optional[TransportFn] = None,
-        user_agent: str = "satsignal-blob/0.2.0",
+        user_agent: str = "satsignal-blob/0.3.0",
     ):
         self.api_base = api_base.rstrip("/")
         self.api_key = api_key
@@ -174,12 +174,14 @@ class SatsignalApi:
             folder_slug, matter_slug,
             source="anchor_standard folder_slug/matter_slug",
         )
-        # WIRE-TOKEN POLICY: the request body MUST still send the frozen
-        # legacy key ``matter_slug`` so every Satsignal server (incl.
-        # older / self-hosted) keeps accepting it. The new surface is
-        # folded into ``matter_slug`` here, before the network call.
+        # WIRE-TOKEN POLICY (0046): the request body sends the canonical
+        # key ``folder_slug``. Servers accept the legacy ``matter_slug``
+        # inbound-only as an alias; canonical is what tools must SEND.
+        # (Self-hosted servers must be aliases-aware, i.e. any build
+        # from 2026-06 on.) The legacy kwarg above still works — it is
+        # folded into the canonical key here, before the network call.
         body: dict[str, Any] = {
-            "matter_slug": slug,
+            "folder_slug": slug,
             "sha256_hex": sha256_hex.lower().strip(),
         }
         if file_size is not None:
@@ -213,8 +215,9 @@ class SatsignalApi:
         except (ValueError, UnicodeDecodeError) as e:
             raise APIError(status, "bad_response",
                            f"non-JSON 2xx body: {e}")
-        # READING responses: prefer the new key if the server emits it,
-        # else fall back to the legacy key (servers today send legacy).
+        # READING responses: prefer the canonical key (servers emit
+        # canonical-only since 0046), legacy fallback kept for older
+        # self-hosted servers.
         return AnchorResult(
             bundle_id=str(data.get("proof_id") or data.get("bundle_id") or ""),
             txid=data.get("txid"),
