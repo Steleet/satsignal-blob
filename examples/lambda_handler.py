@@ -6,7 +6,8 @@ depth — the handler also skips sidecars itself).
 
 Required env vars:
 - ``SATSIGNAL_API_KEY``       — bearer token (use AWS Secrets Manager)
-- ``SATSIGNAL_MATTER_SLUG``   — pre-created Satsignal matter
+- ``SATSIGNAL_FOLDER_SLUG``   — pre-created Satsignal folder (the legacy
+  ``SATSIGNAL_MATTER_SLUG`` name is still honored as a fallback)
 - ``SATSIGNAL_API_BASE``      — optional; defaults to https://app.satsignal.cloud
 
 IAM: the Lambda's execution role needs ``s3:GetObject``,
@@ -25,7 +26,8 @@ from satsignal_blob._api import DEFAULT_API_BASE
 
 
 API_KEY = os.environ["SATSIGNAL_API_KEY"]
-MATTER_SLUG = os.environ["SATSIGNAL_MATTER_SLUG"]
+FOLDER_SLUG = (os.environ.get("SATSIGNAL_FOLDER_SLUG")
+               or os.environ["SATSIGNAL_MATTER_SLUG"])  # legacy fallback
 API_BASE = os.environ.get("SATSIGNAL_API_BASE", DEFAULT_API_BASE)
 
 
@@ -39,7 +41,7 @@ def lambda_handler(event, context):
         outcome = anchor_object(
             f"s3://{bucket}/{key}",
             api_key=API_KEY,
-            matter_slug=MATTER_SLUG,
+            folder_slug=FOLDER_SLUG,
             api_base=API_BASE,
         )
         results.append({

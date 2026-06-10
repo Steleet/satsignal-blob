@@ -28,31 +28,30 @@ your bucket — Satsignal only sees the sha256.
 
 ## CLI quickstart
 
-> **Vocabulary:** `folder` is the preferred public name; `matter` is a
+> **Vocabulary:** `folder` is the canonical public name; `matter` is a
 > frozen legacy alias and keeps working forever. The CLI accepts
 > `--folder` alongside `--matter`; the library accepts `folder_slug=`
 > alongside `matter_slug=`. **Either** `--folder` **or** `--matter` is
 > required (legacy invocations that pass `--matter` are unaffected). If
 > both are set to *different* values the command fails loudly; equal or
-> single is fine. The `.proof.json` sidecar now carries both
+> single is fine. The `.proof.json` sidecar carries both
 > `folder_slug` and `matter_slug` (and `proof_id`/`bundle_id`,
-> `proof_url`/`receipt_url`). The HTTP request to the Satsignal API
-> still sends the frozen `matter_slug` key, so older / self-hosted
-> servers keep working unchanged. (Examples below still use the legacy
-> spelling — both work.)
+> `proof_url`/`receipt_url`). Since 0.3.0 the HTTP request to the
+> Satsignal API sends the canonical `folder_slug` key (self-hosted
+> servers need a 2026-06+ build, which accepts both).
 
 ```bash
 export SATSIGNAL_API_KEY=sk_...
 
 # Anchor every PDF under a prefix, cap at 50 attempts.
 satsignal-blob anchor s3://my-bucket/contracts/2026/ \
-    --matter contracts-2026 \
+    --folder contracts-2026 \
     --include '*.pdf' \
     --max-files 50
 
 # Dry-run first to preview hashes + plan without firing any anchors:
 satsignal-blob anchor s3://my-bucket/contracts/2026/ \
-    --matter contracts-2026 --include '*.pdf' --dry-run
+    --folder contracts-2026 --include '*.pdf' --dry-run
 ```
 
 A successful run prints one line per object plus a summary on stderr:
@@ -90,7 +89,7 @@ from satsignal_blob import anchor_prefix
 for outcome in anchor_prefix(
     "s3://my-bucket/contracts/2026/",
     api_key="sk_...",
-    matter_slug="contracts-2026",
+    folder_slug="contracts-2026",
     include=["*.pdf"],
 ):
     if outcome.status == "anchored":
@@ -105,7 +104,7 @@ from satsignal_blob import anchor_object
 result = anchor_object(
     "s3://my-bucket/contracts/2026/contract.pdf",
     api_key="sk_...",
-    matter_slug="contracts-2026",
+    folder_slug="contracts-2026",
 )
 print(result.txid, result.receipt_url)
 ```
@@ -123,7 +122,7 @@ from satsignal_blob import anchor_object
 
 API_KEY = os.environ["SATSIGNAL_API_KEY"]
 WORKSPACE_SLUG = os.environ["SATSIGNAL_WORKSPACE_SLUG"]
-MATTER_SLUG = os.environ["SATSIGNAL_MATTER_SLUG"]
+FOLDER_SLUG = os.environ["SATSIGNAL_FOLDER_SLUG"]
 
 
 def lambda_handler(event, context):
@@ -136,7 +135,7 @@ def lambda_handler(event, context):
         outcome = anchor_object(
             f"s3://{bucket}/{key}",
             api_key=API_KEY,
-            matter_slug=MATTER_SLUG,
+            folder_slug=FOLDER_SLUG,
         )
         results.append({"key": key, "status": outcome.status,
                         "bundle_id": outcome.bundle_id})

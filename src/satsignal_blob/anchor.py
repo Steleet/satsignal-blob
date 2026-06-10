@@ -184,7 +184,7 @@ def anchor_object(
     try:
         result: AnchorResult = call_with_retry(
             lambda: client.anchor_standard(
-                matter_slug=slug,
+                folder_slug=slug,
                 sha256_hex=sha256_hex,
                 file_size=size,
                 label=label,
@@ -334,7 +334,7 @@ def anchor_prefix(
         yield anchor_object(
             _uri_join(prefix_uri, path),
             api_key=api_key,
-            matter_slug=slug,
+            folder_slug=slug,
             api_base=api_base,
             label=label,
             force=force,
